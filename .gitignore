@@ -1,0 +1,30 @@
+# Credenciales y configuración local
+.env
+.env.*
+!.env.example
+
+# Entornos y cachés de Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage*
+htmlcov/
+
+# Bases de datos locales y archivos auxiliares de SQLite
+data/
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+
+# Dependencias y artefactos del cliente
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Bitácora privada de desarrollo
+/BITACORA_DEV.md

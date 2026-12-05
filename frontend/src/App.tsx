@@ -1,0 +1,238 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { ArrowRight, ArrowUpRight, Layers3, LogOut, Users, Wallet as WalletIcon } from "lucide-react";
+
+import {
+  api, errorMessage, SESSION_EXPIRED, type Session, type User,
+} from "./api";
+import Groups from "./Groups";
+import Wallet from "./Wallet";
+
+const TOKEN_STORAGE = "tikicapital.session";
+type View = "wallet" | "groups";
+
+function Brand() {
+  return <span className="brand"><span className="brand-mark"><Layers3 size={22} /></span>TikiCapital</span>;
+}
+
+function AuthScreen({ onSession, notice }: {
+  onSession: (session: Session) => void;
+  notice: string;
+}) {
+  const [register, setRegister] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    const form = new FormData(event.currentTarget);
+    const credentials = {
+      email: String(form.get("email")).trim(),
+      password: String(form.get("password")),
+    };
+    setBusy(true);
+    setError("");
+    try {
+      const session = await api<Session>(register ? "/auth/register" : "/auth/login", {
+        body: register ? { ...credentials, full_name: String(form.get("name")).trim() } : credentials,
+      });
+      onSession(session);
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main className="auth-screen">
+      <aside className="auth-side">
+        <Brand />
+        <div className="auth-intro">
+          <div className="auth-art" aria-hidden="true">
+            <div className="auth-card auth-card-back"><Users size={20} /></div>
+            <div className="auth-card auth-card-front">
+              <Layers3 size={28} />
+              <div><span>Billetera personal</span><ArrowUpRight size={27} /></div>
+            </div>
+          </div>
+          <h1>Mueve tu dinero. Comparte tus gastos.</h1>
+          <p>Transfiere saldo y divide lo que pagas con otras personas, desde tu billetera.</p>
+        </div>
+      </aside>
+      <section className="auth-main" aria-labelledby="auth-title">
+        <div className="auth-content">
+          <h2 id="auth-title">{register ? "Crea tu cuenta" : "Inicia sesión"}</h2>
+          <p className="muted auth-description">{register
+            ? "Abre una billetera para enviar dinero y compartir gastos."
+            : "Ingresa con tus datos para abrir tu billetera."}</p>
+          {notice && !error && <p className="notice" role="status">{notice}</p>}
+          <form className="stack" onSubmit={submit}>
+            {register && (
+              <label className="field">
+                Nombre completo
+                <input name="name" autoComplete="name" placeholder="Tu nombre" required maxLength={120} />
+              </label>
+            )}
+            <label className="field">
+              Correo electrónico
+              <input name="email" type="email" autoComplete="email" placeholder="tu@correo.com" required maxLength={320} />
+            </label>
+            <label className="field">
+              Contraseña
+              <input
+                key={String(register)}
+                name="password"
+                type="password"
+                autoComplete={register ? "new-password" : "current-password"}
+                placeholder={register ? "Mínimo 8 caracteres" : "Ingresa tu contraseña"}
+                minLength={register ? 8 : 1}
+                maxLength={128}
+                required
+              />
+            </label>
+            {error && <p className="error" role="alert">{error}</p>}
+            <button className="button primary" type="submit" disabled={busy}>
+              {busy ? "Cargando…" : register ? "Crear cuenta" : "Iniciar sesión"} <ArrowRight size={17} />
+            </button>
+          </form>
+          <div className="auth-switch">
+            {register ? "¿Ya tienes una cuenta?" : "¿Todavía no tienes cuenta?"}
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => { setRegister(!register); setError(""); }}
+            >{register ? "Inicia sesión" : "Crear cuenta"}</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  );
+}
+
+function activeView(): View {
+  return location.hash === "#grupos" ? "groups" : "wallet";
+}
+
+export default function App() {
+  const [token, setToken] = useState(() => sessionStorage.getItem(TOKEN_STORAGE) ?? "");
+  const [user, setUser] = useState<User | null>(null);
+  const [view, setView] = useState<View>(activeView);
+  const [notice, setNotice] = useState("");
+  const [sessionError, setSessionError] = useState("");
+  const [sessionCheck, setSessionCheck] = useState(0);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  function navigate(next: View) {
+    location.hash = next === "wallet" ? "#billetera" : "#grupos";
+    setView(next);
+  }
+
+  useEffect(() => {
+    function expired() {
+      sessionStorage.removeItem(TOKEN_STORAGE);
+      setToken("");
+      setUser(null);
+      setNotice("Tu sesión ya no está activa. Ingresa de nuevo.");
+    }
+    function hashChanged() {
+      setView(activeView());
+    }
+    window.addEventListener(SESSION_EXPIRED, expired);
+    window.addEventListener("hashchange", hashChanged);
+    return () => {
+      window.removeEventListener(SESSION_EXPIRED, expired);
+      window.removeEventListener("hashchange", hashChanged);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!token || user) return;
+    let active = true;
+    api<User>("/auth/me", { token }).then((profile) => {
+      if (active) setUser(profile);
+    }).catch((failure) => {
+      if (active) setSessionError(errorMessage(failure));
+    });
+    return () => { active = false; };
+  }, [token, user, sessionCheck]);
+
+  function startSession(session: Session) {
+    sessionStorage.setItem(TOKEN_STORAGE, session.access_token);
+    setToken(session.access_token);
+    setUser(session.user);
+    setNotice("");
+    setSessionError("");
+    navigate("wallet");
+  }
+
+  async function logout() {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    setNotice("");
+    try {
+      await api("/auth/logout", { token, method: "POST" });
+      sessionStorage.removeItem(TOKEN_STORAGE);
+      setToken("");
+      setUser(null);
+    } catch (failure) {
+      setNotice(errorMessage(failure));
+    } finally {
+      setLoggingOut(false);
+    }
+  }
+
+  if (token && !user) {
+    return (
+      <main className="session-loading">
+        <Brand />
+        {sessionError ? (
+          <>
+            <p role="alert">{sessionError}</p>
+            <button className="button primary" type="button" onClick={() => {
+              setSessionError("");
+              setSessionCheck((value) => value + 1);
+            }}>Reintentar</button>
+          </>
+        ) : <p role="status">Abriendo tu billetera…</p>}
+      </main>
+    );
+  }
+  if (!user) return <AuthScreen notice={notice} onSession={startSession} />;
+
+  const initials = user.full_name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
+  return (
+    <div className="layout">
+      <aside className="sidebar">
+        <Brand />
+        <nav aria-label="Navegación principal" className="main-nav">
+          <button
+            type="button" aria-current={view === "wallet" ? "page" : undefined}
+            onClick={() => navigate("wallet")}
+          ><WalletIcon size={20} /> Billetera</button>
+          <button
+            type="button" aria-current={view === "groups" ? "page" : undefined}
+            onClick={() => navigate("groups")}
+          ><Users size={20} /> Grupos</button>
+        </nav>
+        <div className="sidebar-account">
+          <div className="sidebar-profile">
+            <span aria-hidden="true" className="profile-avatar">{initials}</span>
+            <div><strong>{user.full_name}</strong><small>{user.email}</small></div>
+          </div>
+          <button type="button" className="logout" onClick={logout} disabled={loggingOut} title="Cerrar sesión">
+            <LogOut size={19} /> <span>Cerrar sesión</span>
+          </button>
+        </div>
+      </aside>
+      <main className="main">
+        <div className="main-inner">
+          {notice && <p role="alert" className="error">{notice}</p>}
+          {view === "wallet"
+            ? <Wallet token={token} user={user} openGroups={() => navigate("groups")} />
+            : <Groups token={token} user={user} />}
+        </div>
+      </main>
+    </div>
+  );
+}
