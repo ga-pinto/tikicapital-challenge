@@ -1,5 +1,6 @@
 # TikiCapital
 [![CI](https://github.com/ga-pinto/tikicapital-challenge/actions/workflows/main.yml/badge.svg?branch=main)](https://github.com/ga-pinto/tikicapital-challenge/actions/workflows/main.yml)
+[Video demo](https://youtu.be/ibSQ4iqLaWE)
 ## Arranque rápido
 
 Ejecutar estos comandos desde la raíz del repositorio. Usando Python 3.12 o superior con SQLite 3.46 o superior para ejecutar la suite completa, y Node.js 22.12 o superior.
