@@ -77,11 +77,11 @@ Primero definí el alcance, la arquitectura y el plan por fases. Quería trabaja
 
 Elegí un monolito modular con FastAPI en el backend y React con TypeScript en el frontend. Para el tamaño del reto, me permitía mantener separados los módulos de billetera, grupos y administración y probarlos en una sola aplicación. El stack tenía documentación y ejemplos que podía usar para revisar las sugerencias de la IA. FastAPI también me dio la documentación OpenAPI para probar las rutas desde /docs. [Arquitectura](docs/ARQUITECTURA.md)
 
-Elegí SQLite para poder ejecutar todo en local sin configurar otro servidor. PostgreSQL habría añadido preparación y operación. Acepté que SQLite admite un solo escritor por archivo y que las escrituras se ponen en fila cuando coinciden. [Conexiones y transacciones](backend/db.py)
+Elegí SQLite para poder ejecutar todo en local sin configurar otro servidor. PostgreSQL habría añadido preparación y operación. Note que SQLite admite un solo escritor por archivo y que las escrituras se ponen en fila cuando coinciden. [Conexiones y transacciones](backend/db.py)
 
 ## 02. Integridad del dinero
 
-Guardé el dinero como centavos enteros para evitar errores de punto flotante. Al transferir, el backend abre una transacción con BEGIN IMMEDIATE antes de consultar las billeteras. Un trigger comprueba los fondos y aplica el débito y el crédito al insertar el movimiento. Si falla un paso, el `ROLLBACK` revierte la operación completa. El historial queda protegido contra cambios y borrados. [Esquema contable](backend/schema.sql) · [Transacciones](backend/db.py)
+Guardé el dinero como centavos enteros para evitar errores de punto flotante (sobretodo en este reto). Al transferir, el backend abre una transacción con BEGIN IMMEDIATE antes de consultar las billeteras. Un trigger comprueba los fondos y aplica el débito y el crédito al insertar el movimiento. Si falla un paso, el `ROLLBACK` revierte la operación completa. El historial queda protegido contra cambios y borrados. [Esquema contable](backend/schema.sql) y [Transacciones](backend/db.py)
 
 Un envío también puede quedar confirmado aunque el cliente pierda la respuesta. Si el cliente reintenta con la misma `Idempotency-Key` y los mismos datos, recibe el movimiento original. Si reutiliza la clave con datos distintos, la API responde 409. Esa protección depende de que el cliente conserve la clave. En el navegador actual queda en memoria mientras la página siga abierta. [Registro de movimientos](backend/wallet.py) y [Cliente HTTP](frontend/src/api.ts)
 
@@ -109,7 +109,8 @@ Todavía no sé cómo diseñaría y probaría una integración con una pasarela 
 - Para enviar dinero asumí que el destinatario ya está registrado y que su correo basta para identificarlo dentro de la app. Las transferencias a la propia cuenta y los saldos negativos se rechazan como reglas de negocio.
 - En los grupos asumí que quien registra un gasto ya lo pagó. El registro refleja una deuda entre los participantes y el dinero se mueve cuando alguien confirma la liquidación.
 - Partí de un uso local con poca concurrencia. Con esa premisa elegí SQLite y dejé la medición de carga sostenida para más adelante.
-
+- Un ADMIN tiene acceso de lectura a todo el componente de insights, sin restricciones.
+- 
 ## 07. Uso de IA
 
 Usé Gemini durante la planeación para ordenar los lineamientos del reto. Yo decidí las funcionalidades, el alcance y cómo quería organizar el proyecto. Con Codex fui implementando y probando por fases en un entorno separado. La IA generó buena parte del código y yo revisé el comportamiento, probé la app y pedí correcciones cuando algo quedaba distinto de lo que esperaba.
