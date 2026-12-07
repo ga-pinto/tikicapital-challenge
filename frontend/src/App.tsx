@@ -1,14 +1,16 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { ArrowRight, ArrowUpRight, Layers3, LogOut, Users, Wallet as WalletIcon } from "lucide-react";
+import { ArrowRight, ArrowUpRight, ChartNoAxesCombined, Layers3, LogOut, Users, Wallet as WalletIcon } from "lucide-react";
 
 import {
   api, errorMessage, SESSION_EXPIRED, type Session, type User,
 } from "./api";
 import Groups from "./Groups";
+import Insights from "./Insights";
 import Wallet from "./Wallet";
 
 const TOKEN_STORAGE = "tikicapital.session";
-type View = "wallet" | "groups";
+const VIEW_HASH = { wallet: "#billetera", groups: "#grupos", insights: "#insights" } as const;
+type View = keyof typeof VIEW_HASH;
 
 function Brand() {
   return <span className="brand"><span className="brand-mark"><Layers3 size={22} /></span>TikiCapital</span>;
@@ -111,7 +113,9 @@ function AuthScreen({ onSession, notice }: {
 }
 
 function activeView(): View {
-  return location.hash === "#grupos" ? "groups" : "wallet";
+  if (location.hash === VIEW_HASH.groups) return "groups";
+  if (location.hash === VIEW_HASH.insights) return "insights";
+  return "wallet";
 }
 
 export default function App() {
@@ -124,7 +128,7 @@ export default function App() {
   const [loggingOut, setLoggingOut] = useState(false);
 
   function navigate(next: View) {
-    location.hash = next === "wallet" ? "#billetera" : "#grupos";
+    location.hash = VIEW_HASH[next];
     setView(next);
   }
 
@@ -157,13 +161,25 @@ export default function App() {
     return () => { active = false; };
   }, [token, user, sessionCheck]);
 
+  useEffect(() => {
+    if (user && user.role !== "ADMIN" && view === "insights") {
+      history.replaceState(history.state, "", VIEW_HASH.wallet);
+      setView("wallet");
+    }
+  }, [user, view]);
+
   function startSession(session: Session) {
     sessionStorage.setItem(TOKEN_STORAGE, session.access_token);
     setToken(session.access_token);
     setUser(session.user);
     setNotice("");
     setSessionError("");
-    navigate("wallet");
+    navigate(session.user.role === "ADMIN" && activeView() === "insights" ? "insights" : "wallet");
+  }
+
+  function closeInsights() {
+    setUser((profile) => profile && { ...profile, role: "USER" });
+    setNotice("Tu cuenta ya no tiene acceso a Insights.");
   }
 
   async function logout() {
@@ -200,20 +216,28 @@ export default function App() {
   }
   if (!user) return <AuthScreen notice={notice} onSession={startSession} />;
 
+  const isAdmin = user.role === "ADMIN";
+  const selectedView = view === "insights" && !isAdmin ? "wallet" : view;
   const initials = user.full_name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
   return (
     <div className="layout">
       <aside className="sidebar">
         <Brand />
-        <nav aria-label="Navegación principal" className="main-nav">
+        <nav aria-label="Navegación principal" className={isAdmin ? "main-nav main-nav-admin" : "main-nav"}>
           <button
-            type="button" aria-current={view === "wallet" ? "page" : undefined}
+            type="button" aria-current={selectedView === "wallet" ? "page" : undefined}
             onClick={() => navigate("wallet")}
           ><WalletIcon size={20} /> Billetera</button>
           <button
-            type="button" aria-current={view === "groups" ? "page" : undefined}
+            type="button" aria-current={selectedView === "groups" ? "page" : undefined}
             onClick={() => navigate("groups")}
           ><Users size={20} /> Grupos</button>
+          {isAdmin && (
+            <button
+              type="button" aria-current={selectedView === "insights" ? "page" : undefined}
+              onClick={() => navigate("insights")}
+            ><ChartNoAxesCombined size={20} /> Insights</button>
+          )}
         </nav>
         <div className="sidebar-account">
           <div className="sidebar-profile">
@@ -228,9 +252,9 @@ export default function App() {
       <main className="main">
         <div className="main-inner">
           {notice && <p role="alert" className="error">{notice}</p>}
-          {view === "wallet"
-            ? <Wallet token={token} user={user} openGroups={() => navigate("groups")} />
-            : <Groups token={token} user={user} />}
+          {selectedView === "wallet" && <Wallet token={token} user={user} openGroups={() => navigate("groups")} />}
+          {selectedView === "groups" && <Groups token={token} user={user} />}
+          {selectedView === "insights" && <Insights token={token} onForbidden={closeInsights} />}
         </div>
       </main>
     </div>

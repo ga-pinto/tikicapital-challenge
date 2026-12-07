@@ -1,6 +1,6 @@
 # AGENTS.md — Instrucciones Globales y Contexto para Codex
 
-Este archivo define el contexto maestro del proyecto **TikiCapital**, las reglas estrictas de negocio y el protocolo sobre cómo debes leer, ejecutar y actualizar los archivos `PLAN_FASES.md` y `ARQUITECTURA.md` durante todo el desarrollo.
+Este archivo define el contexto maestro del proyecto **TikiCapital**, las reglas estrictas de negocio y el protocolo sobre cómo debes leer, ejecutar y actualizar los archivos `docs/PLAN_FASES.md` y `docs/ARQUITECTURA.md` durante todo el desarrollo.
 
 ---
 
@@ -21,29 +21,32 @@ Este archivo define el contexto maestro del proyecto **TikiCapital**, las reglas
 - Mantener separadas las cuotas de un gasto y la liquidación. Las cuotas crean deuda de grupo. La liquidación revalida deuda y crédito bajo el mismo bloqueo de escritura que protege el débito y crédito de billetera.
 - Usar `Idempotency-Key` en recargas, transferencias y liquidaciones reintentadas. La interfaz conserva la clave ante una respuesta incierta mientras permanece abierta la misma página.
 - Normalizar correos con el mismo validador en registro y búsquedas. Validar el rango de los identificadores que llegan a SQLite antes de ejecutar consultas. Omitir los valores recibidos al devolver errores de autenticación o validación que puedan exponer credenciales.
+- Proteger las consultas administrativas con el rol vigente en SQLite. Mantenerlas de solo lectura y distinguir las métricas filtradas de la reconciliación global contra saldos actuales.
+- Al agregar reportes, mantener los acumulados monetarios en enteros Python y enviarlos como cadenas de centavos. Usar UTC para límites y buckets temporales.
+- Cargar datos de prueba con `python -m backend.seed`. La semilla reutiliza el ledger, conserva las operaciones posteriores y crea cuentas `USER`. Gestionar el rol de administración con `backend.manage_admin`.
 
 ---
 
 ## 2. Protocolo de Uso de los Documentos de Control
 
-Antes de trabajar, revisar el contexto de este archivo, el estado del plan y las decisiones de arquitectura. Al cerrar cada iteración, actualizar el plan con el avance verificado y los pendientes, registrar la evidencia en la bitácora local e incorporar aquí los aprendizajes que cambien cómo trabajar en sesiones futuras.
+Desde la raíz, revisar este archivo, `docs/PLAN_FASES.md` y `docs/ARQUITECTURA.md` antes de editar. Contrastar modelos, rutas, SQL, cliente y pruebas con los archivos reales. Al cerrar cada iteración, actualizar el plan con el avance verificado y los pendientes, registrar la evidencia en la bitácora local e incorporar aquí los aprendizajes que cambien cómo trabajar en sesiones futuras.
 
-### A. `PLAN_FASES.md` (Hoja de ruta y estado del progreso)
+### A. `docs/PLAN_FASES.md` (Hoja de ruta y estado del progreso)
 - **Propósito:** Divide el desarrollo en fases secuenciales (Fase 1: Cimientos y Modelo Financiero -> Fase 2: Núcleo y Seguridad -> Fase 3: Módulo Tricount -> Fase 4: Pruebas de Estrés, README y Entregables).
 - **Cómo usarlo:**
-  1. **Antes de escribir código:** Lee `PLAN_FASES.md` para identificar cuál es la fase activa y las tareas pendientes (`[ ]`). No saltes de fase sin completar los criterios de aceptación de la fase actual.
+  1. **Antes de escribir código:** Lee `docs/PLAN_FASES.md` para identificar cuál es la fase activa y las tareas pendientes (`[ ]`). No saltes de fase sin completar los criterios de aceptación de la fase actual.
   2. **Al completar una tarea o fase:** Actualiza las casillas de `[ ]` a `[x]` inmediatamente y registra brevemente cualquier hallazgo o bloqueo superado.
   3. **Foco:** Implementa una fase o sub-tarea limpia a la vez, asegurando que las pruebas pasen antes de avanzar.
 
-### B. `ARQUITECTURA.md` (Decisiones técnicas y registro de implementación)
+### B. `docs/ARQUITECTURA.md` (Decisiones técnicas y registro de implementación)
 - **Propósito:** Documenta el diseño del sistema, esquema de base de datos, modelo de doble entrada / ledger, estrategia de concurrencia, seguridad (salt & pepper) y las decisiones arquitectónicas tomadas (ADR - Architecture Decision Records).
 - **Cómo usarlo:**
-  1. **Consulta obligatoria:** Antes de crear modelos, endpoints o lógica de negocio, verifica las convenciones definidas en `ARQUITECTURA.md` (tipos de datos para dinero, estructura de tablas, manejo de errores, flujo de autenticación).
-  2. **Actualización continua:** Cada vez que tomes una decisión técnica relevante (ej. elegir SQLite vs. PostgreSQL, definir el algoritmo de división de gastos en Tricount, resolver una condición de carrera), documéntala en `ARQUITECTURA.md` explicando **qué se decidió, por qué y qué tradeoffs tiene**. Esto servirá como insumo directo para responder los 8 puntos obligatorios del `README.md` final y defender el código en la entrevista técnica.
+  1. **Consulta obligatoria:** Antes de crear modelos, endpoints o lógica de negocio, verifica las convenciones definidas en `docs/ARQUITECTURA.md` (tipos de datos para dinero, estructura de tablas, manejo de errores, flujo de autenticación).
+  2. **Actualización continua:** Cada vez que tomes una decisión técnica relevante (ej. elegir SQLite vs. PostgreSQL, definir el algoritmo de división de gastos en Tricount, resolver una condición de carrera), documéntala en `docs/ARQUITECTURA.md` explicando **qué se decidió, por qué y qué tradeoffs tiene**. Esto servirá como insumo directo para responder los 8 puntos obligatorios del `README.md` final y defender el código en la entrevista técnica.
 
 ### C. `BITACORA_DEV.md` (Registro local del desarrollo)
 
-El `README.md` principal es de autoría exclusiva del postulante. Mantenerlo intacto. Registrar en `BITACORA_DEV.md` los avances de cada fase, archivos, instrucciones de ejecución y pruebas, decisiones, límites, supuestos e incidencias. Mantener este archivo en `.gitignore` para que siga siendo local.
+El autor redacta las respuestas y conclusiones de `README.md` en primera persona. Conserva su contenido y edita la plantilla técnica solo cuando el autor lo pida explícitamente. Registrar en `BITACORA_DEV.md` los avances de cada fase, archivos, instrucciones de ejecución y pruebas, decisiones, límites, supuestos e incidencias. Mantener este archivo en `.gitignore` para que siga siendo local.
 
 ---
 

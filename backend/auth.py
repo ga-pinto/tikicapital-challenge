@@ -13,7 +13,7 @@ from argon2.exceptions import VerifyMismatchError
 from email_validator import EmailNotValidError, validate_email
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import AfterValidator, BaseModel, Field, SecretStr, StringConstraints
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, SecretStr, StringConstraints
 
 from .db import Database
 
@@ -42,6 +42,8 @@ class Credentials(BaseModel):
 
 
 class Registration(Credentials):
+    model_config = ConfigDict(extra="forbid")
+
     full_name: FullName
     password: SecretStr = Field(min_length=8, max_length=128)
 
@@ -50,6 +52,7 @@ class User(BaseModel):
     id: int
     email: str
     full_name: str
+    role: Literal["USER", "ADMIN"]
 
 
 class Session(BaseModel):
@@ -116,13 +119,13 @@ def register(data: Registration, database: Db, pepper: Pepper, response: Respons
         row = connection.execute(
             """
             INSERT INTO users (email, full_name, password_hash) VALUES (?, ?, ?)
-            ON CONFLICT(email) DO NOTHING RETURNING id
+            ON CONFLICT(email) DO NOTHING RETURNING id, email, full_name, role
             """,
             (data.email, data.full_name, hashed),
         ).fetchone()
         if row is None:
             raise HTTPException(status.HTTP_409_CONFLICT, "Ese correo ya está registrado.")
-        user = User(id=row["id"], email=data.email, full_name=data.full_name)
+        user = User.model_validate(dict(row))
         connection.execute("INSERT INTO accounts (user_id) VALUES (?)", (user.id,))
         session = issue_session(connection, user)
     response.headers["Cache-Control"] = "no-store"
@@ -133,7 +136,7 @@ def register(data: Registration, database: Db, pepper: Pepper, response: Respons
 def login(data: Credentials, database: Db, pepper: Pepper, response: Response) -> Session:
     with database.read() as connection:
         row = connection.execute(
-            "SELECT id, email, full_name, password_hash FROM users WHERE email = ?", (data.email,)
+            "SELECT id, password_hash FROM users WHERE email = ?", (data.email,)
         ).fetchone()
     hashed = row["password_hash"] if row is not None else DUMMY_HASH
     try:
@@ -142,8 +145,14 @@ def login(data: Credentials, database: Db, pepper: Pepper, response: Response) -
         raise unauthorized("Correo o contraseña incorrectos.") from error
     if row is None:
         raise unauthorized("Correo o contraseña incorrectos.")
-    user = User(id=row["id"], email=row["email"], full_name=row["full_name"])
     with database.write() as connection:
+        profile = connection.execute(
+            "SELECT id, email, full_name, role FROM users WHERE id = ? AND password_hash = ?",
+            (row["id"], hashed),
+        ).fetchone()
+        if profile is None:
+            raise unauthorized("Correo o contraseña incorrectos.")
+        user = User.model_validate(dict(profile))
         session = issue_session(connection, user)
     response.headers["Cache-Control"] = "no-store"
     return session
@@ -153,7 +162,7 @@ def current_user(database: Db, hashed: TokenHash) -> User:
     with database.read() as connection:
         row = connection.execute(
             """
-            SELECT users.id, users.email, users.full_name
+            SELECT users.id, users.email, users.full_name, users.role
               FROM sessions JOIN users ON users.id = sessions.user_id
              WHERE sessions.token_hash = ? AND sessions.expires_at > ?
             """,
@@ -164,8 +173,17 @@ def current_user(database: Db, hashed: TokenHash) -> User:
     return User.model_validate(dict(row))
 
 
+AuthenticatedUser = Annotated[User, Depends(current_user)]
+
+
+def require_admin(user: AuthenticatedUser) -> User:
+    if user.role != "ADMIN":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Se requiere acceso de administrador.")
+    return user
+
+
 @router.get("/me")
-def me(user: Annotated[User, Depends(current_user)], response: Response) -> User:
+def me(user: AuthenticatedUser, response: Response) -> User:
     response.headers["Cache-Control"] = "no-store"
     return user
 

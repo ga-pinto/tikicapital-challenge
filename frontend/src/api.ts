@@ -1,4 +1,4 @@
-export type User = { id: number; email: string; full_name: string };
+export type User = { id: number; email: string; full_name: string; role: "USER" | "ADMIN" };
 export type Session = { access_token: string; user: User };
 
 export const MAX_CENTS = 9_000_000_000_000;

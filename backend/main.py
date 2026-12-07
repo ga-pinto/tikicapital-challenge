@@ -8,8 +8,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from backend import auth, groups, wallet
-from backend.db import Database
+from backend import admin, auth, groups, wallet
+from backend.db import DEFAULT_DATABASE_PATH, Database
 
 
 def create_app(
@@ -22,7 +22,7 @@ def create_app(
             raise RuntimeError("Configura PASSWORD_PEPPER con al menos 32 bytes.")
         app.state.password_pepper = pepper
         path = database_path if database_path is not None else os.getenv(
-            "DATABASE_PATH", "data/tikicapital.sqlite3"
+            "DATABASE_PATH", DEFAULT_DATABASE_PATH
         )
         app.state.db = Database(path)
         app.state.db.initialize()
@@ -52,6 +52,7 @@ def create_app(
     app.include_router(auth.router, prefix="/api")
     app.include_router(wallet.router, prefix="/api")
     app.include_router(groups.router, prefix="/api")
+    app.include_router(admin.router, prefix="/api")
     frontend = Path(__file__).resolve().parents[1] / "frontend" / "dist"
     if (frontend / "index.html").is_file():
         app.mount("/assets", StaticFiles(directory=frontend / "assets"), name="assets")

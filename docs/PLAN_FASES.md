@@ -4,16 +4,16 @@
 
 ---
 
-## Estado actual · 5 de diciembre de 2026
+## Estado actual · 7 de diciembre de 2026
 
 | Fase | Estado | Evidencia o pendiente |
 | --- | --- | --- |
 | 1 · Cimientos | Validada | Esquema, migraciones e integridad financiera con 10 pruebas acumuladas al cierre. |
 | 2 · Núcleo P2P | Validada | Registro, autenticación y operaciones de billetera con pruebas de concurrencia y reintentos. |
 | 3 · Grupos | Validada | Reparto exacto y liquidación atómica con 24 pruebas acumuladas al cierre. |
-| 4 · Entrega | Activa | Aplicación y recorrido de demo verificados. La tarea 4.3 permanece abierta para la redacción personal del postulante. |
+| 4 · Entrega | Activa | Aplicación, recorrido de demo e Insights verificados. La tarea 4.3 permanece abierta para la redacción personal del postulante. |
 
-Última verificación técnica registrada: 25 pruebas de backend y compilación de TypeScript/Vite correctas. La demo se verificó en Chromium con dos cuentas en escritorio y móvil. La implementación y los documentos de control se publican en `main`. La grabación del video y el envío de la postulación se siguen en la lista de entrega externa.
+Última verificación técnica registrada: 43 pruebas de backend, semilla comprobada y compilación de TypeScript/Vite correctas. La demo se verificó en Chromium con dos cuentas en escritorio y móvil. La base del reto, Insights, la semilla y los ajustes de documentación e interfaz quedan en `main`. La grabación del video y el envío de la postulación se siguen en la lista de entrega externa.
 
 ## Fase 1: Cimientos, Persistencia e Integridad Financiera
 **Objetivo:** Configurar la estructura del proyecto, la base de datos local y el motor contable garantizando que no se pierda ni un solo peso.
@@ -60,6 +60,9 @@
 - [x] **4.2 Suite de pruebas de integridad:** Tests automatizados simulando transferencias simultáneas, intentos de sobregiro, fallos a mitad de transacción y redondeos en grupos.
 - [ ] **4.3 Documentación final (`README.md`, a cargo del postulante):** Redactar las ocho respuestas en primera persona y con voz propia. La bitácora local contiene insumos técnicos, comandos y resultados de pruebas.
 - [x] **4.4 Preparación del Video Demo (< 5 min):** Verificar flujo end-to-end listo para grabar sin script.
+- [x] **4.5 Admin & Financial Insights:** Migrar roles, permitir promoción local, proteger las consultas del ledger y exponer la vista administrativa con pruebas de acceso y exactitud.
+- [x] **4.6 Documentación y demo reproducible:** Reubicar los documentos de control, documentar el diseño real y sus límites, validar una semilla idempotente y preparar la plantilla de ocho respuestas.
+- [x] **4.7 Adaptación del dashboard:** Billetera, navegación y tablas verificadas en Chromium a 1280 y 1366 px, al ancho efectivo de zoom 125% y a 320, 360 y 390 px.
 
 ---
 
@@ -70,6 +73,11 @@
 - Fase 4: la compilación TypeScript/Vite y la aplicación servida desde FastAPI pasaron la comprobación en Chromium, con dos usuarios en escritorio y móvil. La suite acumulada verifica 32 transferencias concurrentes por tandas y reconcilia cada billetera con el historial.
 - Se cotejaron los documentos de control con la implementación y se actualizó el estado de las fases y la arquitectura.
 - La convocatoria se cotejó con el alcance técnico. La autoría del README final queda a cargo del postulante y el registro técnico de Codex se mantiene en `BITACORA_DEV.md`.
+- Fase 4.5: roles migrados, promoción local, listado, agrupación temporal y reconciliación administrativa completados. En Chromium se comprobaron el flujo administrativo en escritorio y móvil y la ausencia del menú para una cuenta común.
+
+- Fases 4.6 y 4.7: arquitectura y plan reubicados, semilla y arranque limpio comprobados, y dashboard validado en 21 combinaciones de vista y tamaño con datos de prueba. Se conservó intacta la prueba SQL con el literal `3_000`.
+
+- Compatibilidad: se corrigió el literal SQL de la prueba de inmutabilidad de `3_000` a `3000`. Pasaron las 43 pruebas en el entorno habitual y los tres casos de inmutabilidad en SQLite 3.44.2.
 
 ## Entrega externa según la convocatoria
 

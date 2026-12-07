@@ -42,7 +42,12 @@ def test_registration_creates_zero_balance_wallet_and_stores_hashed_credentials(
     assert second.status_code == 201
     session = response.json()
     assert session["token_type"] == "bearer"
-    assert session["user"] == {"id": 1, "email": "alicia@example.test", "full_name": "Alicia Pérez"}
+    assert session["user"] == {
+        "id": 1,
+        "email": "alicia@example.test",
+        "full_name": "Alicia Pérez",
+        "role": "USER",
+    }
 
     with client.app.state.db.read() as connection:
         password_hashes = connection.execute("SELECT password_hash FROM users ORDER BY id").fetchall()

@@ -121,7 +121,7 @@ def test_database_rejects_fractional_cents(database, funded_accounts):
         "DELETE FROM transactions",
         """INSERT OR REPLACE INTO transactions
         (reference_code, to_account_id, amount_cents, type)
-        SELECT reference_code, to_account_id, 3_000, type FROM transactions""",
+        SELECT reference_code, to_account_id, 3000, type FROM transactions""",
     ],
 )
 def test_ledger_is_immutable(database, funded_accounts, statement):

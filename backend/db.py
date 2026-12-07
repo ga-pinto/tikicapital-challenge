@@ -6,7 +6,8 @@ from contextlib import closing, contextmanager
 from pathlib import Path
 
 MAX_CENTS = 9_000_000_000_000
-MIGRATIONS = ("schema.sql", "migrations/002_sessions.sql")
+DEFAULT_DATABASE_PATH = "data/tikicapital.sqlite3"
+MIGRATIONS = ("schema.sql", "migrations/002_sessions.sql", "migrations/003_admin.sql")
 
 
 class Database:
