@@ -1,0 +1,49 @@
+.modal.wallet-history-dialog {
+  width: min(680px, calc(100% - 28px));
+  padding: clamp(16px, 3vw, 23px);
+  overflow: hidden;
+}
+
+.modal.wallet-history-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.wallet-history-dialog .modal-head .icon-button {
+  flex-shrink: 0;
+}
+
+.wallet-history-toolbar,
+.wallet-history-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.wallet-history-toolbar p {
+  font-size: 0.83rem;
+}
+
+.wallet-history-error p {
+  flex: 1 1 220px;
+  overflow-wrap: anywhere;
+}
+
+.wallet-history-scroll {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.wallet-history-scroll:focus-visible {
+  outline: 2px solid #428965;
+  outline-offset: -2px;
+}
+
+.wallet-history-scroll .movement-list {
+  margin-top: 0;
+}

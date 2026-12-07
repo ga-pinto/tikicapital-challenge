@@ -61,6 +61,12 @@ def create_app(
         def web_client():
             return FileResponse(frontend / "index.html", headers={"Cache-Control": "no-cache"})
 
+        favicon = frontend / "favicon.ico"
+        if favicon.is_file():
+            @app.get("/favicon.ico", include_in_schema=False)
+            def web_icon():
+                return FileResponse(favicon, media_type="image/vnd.microsoft.icon")
+
     return app
 
 

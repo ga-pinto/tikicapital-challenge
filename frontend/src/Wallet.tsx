@@ -1,24 +1,15 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import {
-  ArrowDownLeft, ArrowRight, ArrowUpRight, Eye, EyeOff, History, Plus, Users, Wallet as WalletIcon,
+  ArrowRight, ArrowUpRight, Eye, EyeOff, History, Plus, RefreshCw, Users, Wallet as WalletIcon,
 } from "lucide-react";
 
 import { api, errorMessage, formatMoney, parseAmount, type User } from "./api";
 import Modal from "./Modal";
+import WalletHistory, { MovementList, type HistoryPage, type Movement } from "./WalletHistory";
 
 type Account = { id: number; balance_cents: number; updated_at: string };
-type Movement = {
-  id: number;
-  type: "DEPOSIT" | "TRANSFER" | "GROUP_SETTLEMENT";
-  amount_cents: number;
-  direction: "IN" | "OUT";
-  counterparty_email: string | null;
-  context_note: string | null;
-  created_at: string;
-};
-type Page = { items: Movement[]; next_before_id: number | null };
 type Action = "deposit" | "transfer";
-const dateFormat = new Intl.DateTimeFormat("es-CO", { day: "numeric", month: "short", year: "numeric" });
+const WALLET_REFRESH_INTERVAL = 5_000;
 
 function MovementForm({ action, token, onClose, onDone }: {
   action: Action;
@@ -81,12 +72,6 @@ function MovementForm({ action, token, onClose, onDone }: {
   );
 }
 
-function movementTitle(movement: Movement): string {
-  if (movement.type === "DEPOSIT") return "Recarga de saldo";
-  if (movement.type === "GROUP_SETTLEMENT") return "Liquidación de grupo";
-  return movement.direction === "OUT" ? "Transferencia enviada" : "Transferencia recibida";
-}
-
 export default function Wallet({ token, user, openGroups }: {
   token: string;
   user: User;
@@ -94,54 +79,65 @@ export default function Wallet({ token, user, openGroups }: {
 }) {
   const [account, setAccount] = useState<Account | null>(null);
   const [items, setItems] = useState<Movement[]>([]);
-  const [nextBefore, setNextBefore] = useState<number | null>(null);
-  const [loadingMore, setLoadingMore] = useState(false);
   const [hidden, setHidden] = useState(false);
   const [action, setAction] = useState<Action | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
-  const [refresh, setRefresh] = useState(0);
   const [loading, setLoading] = useState(true);
+  const activeRefresh = useRef({ version: 0, pending: false });
+
+  const refreshWallet = useCallback(async (showProgress: boolean) => {
+    const refresh = activeRefresh.current;
+    if (!showProgress && refresh.pending) return;
+    // Una lectura iniciada después de confirmar un pago tiene prioridad.
+    const version = ++refresh.version;
+    refresh.pending = true;
+    if (showProgress) {
+      setLoading(true);
+      setError("");
+    }
+    try {
+      const [balance, history] = await Promise.all([
+        api<Account>("/accounts/me", { token }),
+        api<HistoryPage>("/accounts/me/transactions?limit=5", { token }),
+      ]);
+      if (version === refresh.version) {
+        setAccount(balance);
+        setItems(history.items);
+        setError("");
+      }
+    } catch (failure) {
+      if (showProgress && version === refresh.version) setError(errorMessage(failure));
+    } finally {
+      if (version === refresh.version) {
+        refresh.pending = false;
+        if (showProgress) setLoading(false);
+      }
+    }
+  }, [token]);
 
   useEffect(() => {
-    let active = true;
-    Promise.all([
-      api<Account>("/accounts/me", { token }),
-      api<Page>("/accounts/me/transactions", { token }),
-    ]).then(([balance, history]) => {
-      if (!active) return;
-      setAccount(balance);
-      setItems(history.items);
-      setNextBefore(history.next_before_id);
-      setError("");
-    }).catch((failure) => {
-      if (active) setError(errorMessage(failure));
-    }).finally(() => {
-      if (active) setLoading(false);
-    });
-    return () => { active = false; };
-  }, [token, refresh]);
-
-  async function loadMore() {
-    if (nextBefore === null || loadingMore) return;
-    setLoadingMore(true);
-    setError("");
-    try {
-      const page = await api<Page>(`/accounts/me/transactions?before_id=${nextBefore}`, { token });
-      setItems((current) => [...current, ...page.items]);
-      setNextBefore(page.next_before_id);
-    } catch (failure) {
-      setError(errorMessage(failure));
-    } finally {
-      setLoadingMore(false);
+    void refreshWallet(true);
+    function refreshWhenVisible() {
+      if (document.visibilityState === "visible") void refreshWallet(false);
     }
-  }
+    const timer = window.setInterval(refreshWhenVisible, WALLET_REFRESH_INTERVAL);
+    window.addEventListener("focus", refreshWhenVisible);
+    document.addEventListener("visibilitychange", refreshWhenVisible);
+    return () => {
+      activeRefresh.current.version += 1;
+      activeRefresh.current.pending = false;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refreshWhenVisible);
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
+    };
+  }, [refreshWallet]);
 
   function complete(message: string) {
     setAction(null);
     setStatus(message);
-    setLoading(true);
-    setRefresh((value) => value + 1);
+    void refreshWallet(true);
   }
 
   const firstName = user.full_name.split(/\s+/)[0];
@@ -200,29 +196,19 @@ export default function Wallet({ token, user, openGroups }: {
         <header className="history-head">
           <div>
             <h2 id="history-title">Movimientos</h2>
-            <p>Recargas, transferencias y liquidaciones de tu billetera.</p>
+            <p>Últimos movimientos de tu billetera.</p>
           </div>
-          <span className="history-icon"><History size={19} /></span>
+          <button
+            className="button secondary history-refresh" type="button"
+            aria-label="Actualizar saldo y movimientos" disabled={loading}
+            onClick={() => { void refreshWallet(true); }}
+          >
+            <RefreshCw size={17} aria-hidden="true" />
+            {loading ? "Actualizando…" : "Actualizar"}
+          </button>
         </header>
         {items.length > 0 ? (
-          <ul className="movement-list">
-            {items.map((movement) => (
-              <li key={movement.id} className="movement">
-                <span className={`movement-icon ${movement.direction === "IN" ? "incoming" : "outgoing"}`}>
-                  {movement.direction === "IN" ? <ArrowDownLeft size={19} /> : <ArrowUpRight size={19} />}
-                </span>
-                <div className="movement-description">
-                  <strong>{movementTitle(movement)}</strong>
-                  {(movement.context_note || movement.counterparty_email) &&
-                    <span>{[movement.context_note, movement.counterparty_email].filter(Boolean).join(" · ")}</span>}
-                </div>
-                <div className={`movement-value ${movement.direction === "IN" ? "positive" : ""}`}>
-                  <strong>{movement.direction === "IN" ? "+" : "−"}{formatMoney(movement.amount_cents)}</strong>
-                  <time dateTime={movement.created_at}>{dateFormat.format(new Date(movement.created_at))}</time>
-                </div>
-              </li>
-            ))}
-          </ul>
+          <MovementList items={items} />
         ) : (
           <div className="empty-history">
             <span><History size={23} /></span>
@@ -230,16 +216,15 @@ export default function Wallet({ token, user, openGroups }: {
             {!loading && !error && <p>Tu primera recarga o transferencia aparecerá aquí.</p>}
           </div>
         )}
-        {nextBefore !== null && (
-          <div className="history-footer">
-            <button className="button secondary" type="button" onClick={loadMore} disabled={loadingMore || loading}>
-              {loadingMore ? "Cargando…" : "Ver más movimientos"}
-            </button>
-          </div>
-        )}
+        <div className="history-footer">
+          <button className="button secondary" type="button" onClick={() => setHistoryOpen(true)}>
+            Ver todos los movimientos <ArrowRight size={16} aria-hidden="true" />
+          </button>
+        </div>
       </section>
 
       {action && <MovementForm action={action} token={token} onClose={() => setAction(null)} onDone={complete} />}
+      {historyOpen && <WalletHistory token={token} onClose={() => setHistoryOpen(false)} />}
     </div>
   );
 }

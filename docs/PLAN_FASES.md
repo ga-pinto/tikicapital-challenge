@@ -63,6 +63,8 @@
 - [x] **4.5 Admin & Financial Insights:** Migrar roles, permitir promoción local, proteger las consultas del ledger y exponer la vista administrativa con pruebas de acceso y exactitud.
 - [x] **4.6 Documentación y demo reproducible:** Reubicar los documentos de control, documentar el diseño real y sus límites, validar una semilla idempotente y preparar la plantilla de ocho respuestas.
 - [x] **4.7 Adaptación del dashboard:** Billetera, navegación y tablas verificadas en Chromium a 1280 y 1366 px, al ancho efectivo de zoom 125% y a 320, 360 y 390 px.
+- [x] **4.8 Inicio de sesión compacto:** Ajustar el panel de presentación a la altura de la ventana, validar el formulario sin desplazamiento inicial y servir el favicon.
+- [x] **4.9 Historial de billetera:** Actualizar saldo y movimientos sin navegar y permitir consultar el historial completo en una ventana paginada.
 
 ---
 
@@ -78,6 +80,10 @@
 - Fases 4.6 y 4.7: arquitectura y plan reubicados, semilla y arranque limpio comprobados, y dashboard validado en 21 combinaciones de vista y tamaño con datos de prueba. Se conservó intacta la prueba SQL con el literal `3_000`.
 
 - Compatibilidad: se corrigió el literal SQL de la prueba de inmutabilidad de `3_000` a `3000`. Pasaron las 43 pruebas en el entorno habitual y los tres casos de inmutabilidad en SQLite 3.44.2.
+
+- Fase 4.8: login y registro ajustados al espacio disponible. Chromium confirmó que el formulario de login cabe al ancho efectivo de zoom 125% y en móvil desde 320 × 568 px. El favicon compilado responde HTTP 200. Pasaron las 43 pruebas y la compilación.
+
+- Fase 4.9: Chromium verificó recarga, envío y recepción entre dos cuentas sin cambiar de vista, actualización manual, descarte de una lectura atrasada y 37 movimientos paginados sin duplicados. La ventana se comprobó a 320 px. Pasaron las 43 pruebas y la compilación.
 
 ## Entrega externa según la convocatoria
 

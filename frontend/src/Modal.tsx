@@ -1,10 +1,11 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
 
-export default function Modal({ title, onClose, children }: {
+export default function Modal({ title, onClose, children, className }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
+  className?: string;
 }) {
   const element = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -18,7 +19,7 @@ export default function Modal({ title, onClose, children }: {
   return (
     <dialog
       ref={element}
-      className="modal"
+      className={className ? `modal ${className}` : "modal"}
       aria-labelledby={titleId}
       onCancel={(event) => { event.preventDefault(); onClose(); }}
     >

@@ -170,9 +170,11 @@ Recargas, transferencias y liquidaciones aceptan `Idempotency-Key`. Cuando se en
 
 ### ADR-008 — Cliente local y manejo de datos
 
-- Cuando existe `frontend/dist/index.html`, FastAPI sirve la interfaz en `/` y los archivos compilados en `/assets`, en el mismo origen que la API. En desarrollo, Vite reenvía `/api` a `127.0.0.1:8765`. Esto permite usar una sola configuración de rutas de API en el cliente. [Servidor](../backend/main.py) · [Proxy de desarrollo](../frontend/vite.config.ts)
+- Cuando existe `frontend/dist/index.html`, FastAPI sirve la interfaz en `/` y los archivos compilados en `/assets`, en el mismo origen que la API. El archivo `frontend/public/favicon.ico` se copia durante la compilación y FastAPI lo ofrece en `/favicon.ico` si está presente. En desarrollo, Vite reenvía `/api` a `127.0.0.1:8765`. Esto permite usar una sola configuración de rutas de API en el cliente. [Servidor](../backend/main.py) · [Proxy de desarrollo](../frontend/vite.config.ts)
 - El cliente guarda el token Bearer en `sessionStorage`, por lo que una recarga en la misma pestaña conserva la sesión mientras siga vigente. Al recibir HTTP 401 en una solicitud autenticada o al cerrar sesión, elimina el token de esa pestaña. La clave de idempotencia vive en la memoria de la página y se conserva ante errores de red o del servidor para repetir una solicitud idéntica. Una recarga de la página inicia esa memoria de nuevo. [Sesión de la interfaz](../frontend/src/App.tsx) · [Solicitudes HTTP](../frontend/src/api.ts)
 - La conversión de importes usa `BigInt` para mantener exactitud entre pesos y centavos. Al liquidar, la interfaz muestra destinatario y monto antes de confirmar. Si una sugerencia supera el máximo por operación, la interfaz propone una liquidación parcial de hasta ese máximo. [Conversión de importes](../frontend/src/api.ts) · [Confirmación de liquidación](../frontend/src/Groups.tsx)
+
+- La vista de billetera consulta saldo y los cinco movimientos recientes al confirmar una operación, al actualizar manualmente y cada cinco segundos mientras la página está visible. Al volver a la pestaña consulta de nuevo. Un contador de lectura impide que una respuesta atrasada sobrescriba datos de una lectura posterior. El historial completo usa un diálogo con páginas de 30 y el cursor `before_id` del endpoint existente. [Billetera](../frontend/src/Wallet.tsx) · [Historial](../frontend/src/WalletHistory.tsx)
 
 ### ADR-009 — Acceso administrativo y análisis del ledger
 
