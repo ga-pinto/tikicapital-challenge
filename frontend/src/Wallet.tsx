@@ -72,10 +72,11 @@ function MovementForm({ action, token, onClose, onDone }: {
   );
 }
 
-export default function Wallet({ token, user, openGroups }: {
+export default function Wallet({ token, user, openGroups, openGoogleLink }: {
   token: string;
   user: User;
   openGroups: () => void;
+  openGoogleLink?: () => void;
 }) {
   const [account, setAccount] = useState<Account | null>(null);
   const [items, setItems] = useState<Movement[]>([]);
@@ -143,9 +144,12 @@ export default function Wallet({ token, user, openGroups }: {
   const firstName = user.full_name.split(/\s+/)[0];
   return (
     <div className="wallet-page">
-      <header className="page-title">
-        <h1>Hola, {firstName}</h1>
-        <p>Consulta tu saldo y mueve tu dinero desde un solo lugar.</p>
+      <header className={openGoogleLink ? "page-title google-wallet-heading" : "page-title"}>
+        <div>
+          <h1>Hola, {firstName}</h1>
+          <p>Consulta tu saldo y mueve tu dinero desde un solo lugar.</p>
+        </div>
+        {openGoogleLink && <button className="button secondary" type="button" onClick={openGoogleLink}>Vincular Google</button>}
       </header>
 
       <div className="wallet-grid">

@@ -1,9 +1,10 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowRight, ArrowUpRight, ChartNoAxesCombined, Layers3, LogOut, Users, Wallet as WalletIcon } from "lucide-react";
 
 import {
   api, errorMessage, SESSION_EXPIRED, type Session, type User,
 } from "./api";
+import { GoogleButton, LinkGoogle } from "./GoogleSignIn";
 import Groups from "./Groups";
 import Insights from "./Insights";
 import Wallet from "./Wallet";
@@ -11,38 +12,49 @@ import Wallet from "./Wallet";
 const TOKEN_STORAGE = "tikicapital.session";
 const VIEW_HASH = { wallet: "#billetera", groups: "#grupos", insights: "#insights" } as const;
 type View = keyof typeof VIEW_HASH;
+type LoginMethod = "password" | "google";
+type GoogleLinkStatus = { linked: boolean; can_link: boolean };
 
 function Brand() {
   return <span className="brand"><span className="brand-mark"><Layers3 size={22} /></span>TikiCapital</span>;
 }
 
-function AuthScreen({ onSession, notice }: {
+function AuthScreen({ onSession, notice, googleClientId }: {
   onSession: (session: Session) => void;
   notice: string;
+  googleClientId: string | null;
 }) {
   const [register, setRegister] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<LoginMethod | null>(null);
   const [error, setError] = useState("");
+  const request = useRef(false);
+
+  async function authenticate(path: string, body: unknown, method: LoginMethod) {
+    if (request.current) return false;
+    request.current = true;
+    setBusy(method);
+    setError("");
+    try {
+      onSession(await api<Session>(path, { body }));
+      return true;
+    } finally {
+      request.current = false;
+      setBusy(null);
+    }
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy) return;
     const form = new FormData(event.currentTarget);
     const credentials = {
       email: String(form.get("email")).trim(),
       password: String(form.get("password")),
     };
-    setBusy(true);
-    setError("");
     try {
-      const session = await api<Session>(register ? "/auth/register" : "/auth/login", {
-        body: register ? { ...credentials, full_name: String(form.get("name")).trim() } : credentials,
-      });
-      onSession(session);
+      await authenticate(register ? "/auth/register" : "/auth/login",
+        register ? { ...credentials, full_name: String(form.get("name")).trim() } : credentials, "password");
     } catch (failure) {
       setError(errorMessage(failure));
-    } finally {
-      setBusy(false);
     }
   }
 
@@ -94,16 +106,23 @@ function AuthScreen({ onSession, notice }: {
               />
             </label>
             {error && <p className="error" role="alert">{error}</p>}
-            <button className="button primary" type="submit" disabled={busy}>
-              {busy ? "Cargando…" : register ? "Crear cuenta" : "Iniciar sesión"} <ArrowRight size={17} />
+            <button className="button primary" type="submit" disabled={busy !== null}>
+              {busy === "password" ? "Cargando…" : register ? "Crear cuenta" : "Iniciar sesión"} <ArrowRight size={17} />
             </button>
           </form>
+          {!register && googleClientId && (
+            <div className="auth-google">
+              <GoogleButton clientId={googleClientId} disabled={busy !== null}
+                onCredential={(credential, nonce) => authenticate("/auth/google/login", { credential, nonce }, "google")} />
+              {busy === "google" && <p className="muted google-sign-in-progress" role="status">Verificando acceso con Google…</p>}
+            </div>
+          )}
           <div className="auth-switch">
             {register ? "¿Ya tienes una cuenta?" : "¿Todavía no tienes cuenta?"}
             <button
               type="button"
-              disabled={busy}
-              onClick={() => { setRegister(!register); setError(""); }}
+              disabled={busy !== null}
+              onClick={() => { if (!request.current) { setRegister(!register); setError(""); } }}
             >{register ? "Inicia sesión" : "Crear cuenta"}</button>
           </div>
         </div>
@@ -126,6 +145,11 @@ export default function App() {
   const [sessionError, setSessionError] = useState("");
   const [sessionCheck, setSessionCheck] = useState(0);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [googleClientId, setGoogleClientId] = useState<string | null>(null);
+  const [googleLink, setGoogleLink] = useState<{ token: string; status: GoogleLinkStatus } | null>(null);
+  const [linkOpen, setLinkOpen] = useState(false);
+  const [googleLinked, setGoogleLinked] = useState(false);
+  const role = user?.role;
 
   function navigate(next: View) {
     location.hash = VIEW_HASH[next];
@@ -137,6 +161,8 @@ export default function App() {
       sessionStorage.removeItem(TOKEN_STORAGE);
       setToken("");
       setUser(null);
+      setLinkOpen(false);
+      setGoogleLinked(false);
       setNotice("Tu sesión ya no está activa. Ingresa de nuevo.");
     }
     function hashChanged() {
@@ -149,6 +175,27 @@ export default function App() {
       window.removeEventListener("hashchange", hashChanged);
     };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    api<{ client_id: string | null }>("/auth/google/config").then(({ client_id }) => {
+      if (active) setGoogleClientId(client_id);
+    }).catch(() => {
+      // El login local permanece disponible si falla esta configuración opcional.
+    });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!googleClientId || !token || role !== "USER") return;
+    let active = true;
+    api<GoogleLinkStatus>("/auth/google/link", { token }).then((status) => {
+      if (active) setGoogleLink({ token, status });
+    }).catch(() => {
+      // No ofrecer vincular si no se pudo comprobar el permiso.
+    });
+    return () => { active = false; };
+  }, [googleClientId, token, role]);
 
   useEffect(() => {
     if (!token || user) return;
@@ -174,6 +221,7 @@ export default function App() {
     setUser(session.user);
     setNotice("");
     setSessionError("");
+    setGoogleLinked(false);
     navigate(session.user.role === "ADMIN" && activeView() === "insights" ? "insights" : "wallet");
   }
 
@@ -191,6 +239,8 @@ export default function App() {
       sessionStorage.removeItem(TOKEN_STORAGE);
       setToken("");
       setUser(null);
+      setLinkOpen(false);
+      setGoogleLinked(false);
     } catch (failure) {
       setNotice(errorMessage(failure));
     } finally {
@@ -214,10 +264,12 @@ export default function App() {
       </main>
     );
   }
-  if (!user) return <AuthScreen notice={notice} onSession={startSession} />;
+  if (!user) return <AuthScreen notice={notice} onSession={startSession} googleClientId={googleClientId} />;
 
   const isAdmin = user.role === "ADMIN";
   const selectedView = view === "insights" && !isAdmin ? "wallet" : view;
+  const canLinkGoogle = googleClientId && !isAdmin && googleLink?.token === token &&
+    googleLink.status.can_link && !googleLink.status.linked;
   const initials = user.full_name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
   return (
     <div className="layout">
@@ -252,11 +304,23 @@ export default function App() {
       <main className="main">
         <div className="main-inner">
           {notice && <p role="alert" className="error">{notice}</p>}
-          {selectedView === "wallet" && <Wallet token={token} user={user} openGroups={() => navigate("groups")} />}
+          {googleLinked && <p role="status" className="notice google-link-notice">Cuenta de Google vinculada.</p>}
+          {selectedView === "wallet" && (
+            <Wallet token={token} user={user} openGroups={() => navigate("groups")}
+              openGoogleLink={canLinkGoogle ? () => setLinkOpen(true) : undefined} />
+          )}
           {selectedView === "groups" && <Groups token={token} user={user} />}
           {selectedView === "insights" && <Insights token={token} onForbidden={closeInsights} />}
         </div>
       </main>
+      {linkOpen && canLinkGoogle && googleClientId && (
+        <LinkGoogle clientId={googleClientId} token={token} email={user.email}
+          onClose={() => setLinkOpen(false)} onLinked={() => {
+            setGoogleLink({ token, status: { linked: true, can_link: false } });
+            setGoogleLinked(true);
+            setLinkOpen(false);
+          }} />
+      )}
     </div>
   );
 }

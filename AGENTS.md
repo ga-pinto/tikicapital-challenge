@@ -8,7 +8,7 @@ Este archivo define el contexto maestro del proyecto **TikiCapital**, las reglas
 - **Proyecto:** TikiCapital (Reto Técnico Practicantes 2027 - HabiCapital).
 - **Objetivo:** Construir un sistema P2P para mover dinero entre personas de forma rápida, con contexto y sin pasar por fricciones bancarias tradicionales, resolviendo tanto el núcleo transaccional como un módulo diferencial tipo *Tricount* (cuentas y gastos compartidos en grupo).
 - **Filosofía técnica (Regla no negociable):** **"Esto es plata. Tu sistema no puede perder un peso."** Toda operación financiera debe garantizar atomicidad, consistencia, aislamiento y durabilidad (ACID), trazabilidad inmutable (ledger/movimientos) y manejo seguro de concurrencia.
-- **Entorno de ejecución:** Local (sin servicios en la nube ni pasarelas de pago externas reales).
+- **Entorno de ejecución:** Aplicación y base locales, con recargas simuladas. La opción de inicio con Google usa un proveedor externo y se habilita por configuración.
 - **Stack vigente**
   - Backend en Python con FastAPI y el módulo estándar `sqlite3`. Frontend en React/TypeScript con Vite.
   - SQLite local en WAL, claves foráneas activas, tablas STRICT y migraciones por `PRAGMA user_version`.
@@ -22,6 +22,7 @@ Este archivo define el contexto maestro del proyecto **TikiCapital**, las reglas
 - Usar `Idempotency-Key` en recargas, transferencias y liquidaciones reintentadas. La interfaz conserva la clave ante una respuesta incierta mientras permanece abierta la misma página.
 - Normalizar correos con el mismo validador en registro y búsquedas. Validar el rango de los identificadores que llegan a SQLite antes de ejecutar consultas. Omitir los valores recibidos al devolver errores de autenticación o validación que puedan exponer credenciales.
 - Proteger las consultas administrativas con el rol vigente en SQLite. Mantenerlas de solo lectura y distinguir las métricas filtradas de la reconciliación global contra saldos actuales.
+- Vincular Google por el `sub` verificado, con contraseña y sesión local vigente. Consumir el desafío de un solo uso ligado al navegador y a la sesión que inicia una vinculación. La sesión local emitida tras autenticar con Google conserva permisos efectivos `USER`, aunque después se promueva la cuenta en SQLite.
 - Al agregar reportes, mantener los acumulados monetarios en enteros Python y enviarlos como cadenas de centavos. Usar UTC para límites y buckets temporales.
 - Cargar datos de prueba con `python -m backend.seed`. La semilla reutiliza el ledger, conserva las operaciones posteriores y crea cuentas `USER`. Gestionar el rol de administración con `backend.manage_admin`.
 

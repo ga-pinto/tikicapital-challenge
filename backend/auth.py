@@ -101,13 +101,22 @@ def password_material(password: SecretStr, pepper: str) -> bytes:
     return hmac.digest(pepper.encode("utf-8"), password.get_secret_value().encode("utf-8"), "sha256")
 
 
-def issue_session(connection: sqlite3.Connection, user: User) -> Session:
+def verify_password(password: SecretStr, pepper: str, hashed: str) -> bool:
+    try:
+        return PASSWORD_HASHER.verify(hashed, password_material(password, pepper))
+    except VerifyMismatchError:
+        return False
+
+
+def issue_session(
+    connection: sqlite3.Connection, user: User, *, method: Literal["PASSWORD", "GOOGLE"] = "PASSWORD"
+) -> Session:
     now = int(time.time())
     token = secrets.token_urlsafe(32)
     connection.execute("DELETE FROM sessions WHERE expires_at <= ?", (now,))
     connection.execute(
-        "INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)",
-        (token_hash(token), user.id, now + SESSION_TTL_SECONDS),
+        "INSERT INTO sessions (token_hash, user_id, expires_at, auth_method) VALUES (?, ?, ?, ?)",
+        (token_hash(token), user.id, now + SESSION_TTL_SECONDS, method),
     )
     return Session(access_token=token, user=user)
 
@@ -139,11 +148,7 @@ def login(data: Credentials, database: Db, pepper: Pepper, response: Response) -
             "SELECT id, password_hash FROM users WHERE email = ?", (data.email,)
         ).fetchone()
     hashed = row["password_hash"] if row is not None else DUMMY_HASH
-    try:
-        PASSWORD_HASHER.verify(hashed, password_material(data.password, pepper))
-    except VerifyMismatchError as error:
-        raise unauthorized("Correo o contraseña incorrectos.") from error
-    if row is None:
+    if not verify_password(data.password, pepper, hashed) or row is None:
         raise unauthorized("Correo o contraseña incorrectos.")
     with database.write() as connection:
         profile = connection.execute(
@@ -162,7 +167,8 @@ def current_user(database: Db, hashed: TokenHash) -> User:
     with database.read() as connection:
         row = connection.execute(
             """
-            SELECT users.id, users.email, users.full_name, users.role
+            SELECT users.id, users.email, users.full_name,
+                   CASE sessions.auth_method WHEN 'GOOGLE' THEN 'USER' ELSE users.role END AS role
               FROM sessions JOIN users ON users.id = sessions.user_id
              WHERE sessions.token_hash = ? AND sessions.expires_at > ?
             """,

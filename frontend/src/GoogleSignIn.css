@@ -1,0 +1,52 @@
+.auth-google {
+  margin-top: clamp(10px, 2dvh, 16px);
+}
+
+.google-sign-in {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.google-sign-in-button {
+  min-width: 0;
+}
+
+.google-sign-in-button[inert] {
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.google-sign-in > p,
+.google-sign-in-progress {
+  font-size: 0.83rem;
+}
+
+.google-sign-in-progress {
+  margin-top: 8px;
+}
+
+.google-sign-in-feedback {
+  display: grid;
+  gap: 8px;
+}
+
+.google-sign-in-feedback .button {
+  justify-self: start;
+}
+
+.google-link-help {
+  overflow-wrap: anywhere;
+}
+
+.google-wallet-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+}
+
+.main-inner > .google-link-notice {
+  margin-bottom: 16px;
+}

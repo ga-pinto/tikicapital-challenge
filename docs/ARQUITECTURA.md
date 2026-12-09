@@ -37,7 +37,7 @@ flowchart LR
 - **Integridad contable.** Montos y saldos en centavos enteros, saldo dentro de sus límites, ledger inmutable mediante triggers y reconciliación de cada billetera con sus movimientos.
 - **Atomicidad y concurrencia.** Escritor único de SQLite con `BEGIN IMMEDIATE` antes de validar saldo o deuda. Inserción del movimiento, débito y crédito dentro del mismo `COMMIT`, con `ROLLBACK` si hay un fallo.
 - **Credenciales y permisos.** Argon2id con salt aleatorio, HMAC-SHA-256 con pepper del entorno, sesiones Bearer revocables y comprobación del rol vigente y de la membresía en el servidor.
-- **Ejecución local.** La aplicación y SQLite funcionan desde la máquina del operador. Las recargas son simuladas y el flujo de dinero prescinde de nube, pasarelas y servicios bancarios. [Esquema](../backend/schema.sql) · [Transacciones](../backend/db.py) · [Punto de entrada](../backend/main.py)
+- **Ejecución local.** La aplicación y SQLite funcionan desde la máquina del operador. Las recargas son simuladas y el flujo de dinero prescinde de nube, pasarelas y servicios bancarios. El inicio con contraseña funciona localmente. Habilitar el acceso opcional con Google requiere conexión al proveedor. [Esquema](../backend/schema.sql) · [Transacciones](../backend/db.py) · [Punto de entrada](../backend/main.py)
 
 ## 3. Organización y patrones observados
 
@@ -193,11 +193,45 @@ Los tres endpoints aceptan `date_from` y `date_to` (días ISO inclusivos), `hour
 | `GET /api/admin/insights/timeseries` | Buckets no vacíos ordenados en UTC con `granularity=day\|hour`. Cada bucket incluye conteo, volumen, ticket promedio y desglose de los tres tipos. |
 | `GET /api/admin/insights/summary` | Conteo, volumen y desglose filtrados, además de una reconciliación global con el número de cuentas verificadas, ambas sumas y detalle de discrepancias. |
 
-Para promover una cuenta previamente registrada, ejecutar `.venv/bin/python -m backend.manage_admin usuario@ejemplo.com` desde la raíz. El comando respeta `DATABASE_PATH` (entorno o `.env`) y acepta `--database PATH` para indicar otro archivo. Usar `--role USER` para revocar el acceso. Las sesiones activas respetan el nuevo rol en la siguiente solicitud protegida.
+Para promover una cuenta previamente registrada, ejecutar `.venv/bin/python -m backend.manage_admin usuario@ejemplo.com` desde la raíz. El comando respeta `DATABASE_PATH` (entorno o `.env`) y acepta `--database PATH` para indicar otro archivo. Usar `--role USER` para revocar el acceso. Las sesiones iniciadas con contraseña respetan el nuevo rol en la siguiente solicitud protegida. Las iniciadas con Google conservan permisos `USER` durante toda la sesión.
 
 ### ADR-010 — Semilla local idempotente
 
 La semilla opera en una transacción de escritura y reutiliza el hash de credenciales, el registro de movimientos y el cálculo de cuotas. Una referencia reservada del ledger identifica la carga confirmada. Una ejecución posterior conserva usuarios, deudas y billeteras, incluso si el grupo ya liquidó el gasto. Una colisión de correo revierte toda la carga. El comando imprime contraseñas aleatorias solo al crear las dos cuentas `USER`. Esto evita distribuir credenciales comunes y requiere guardar esa salida para iniciar sesión más adelante. La promoción a `ADMIN` queda en el comando local de roles. [Semilla](../backend/seed.py) · [Gestión de roles](../backend/manage_admin.py)
+
+### ADR-011 — Inicio opcional con Google para billeteras existentes
+
+- La pantalla de inicio ofrece el botón de Google Identity Services cuando se configura el cliente web. Para vincularlo, un usuario `USER` entra primero con su contraseña, abre **Vincular Google** desde la billetera y vuelve a confirmar la contraseña. La migración 004 vincula un `sub` de Google con un `users.id` mediante dos restricciones de unicidad. El dueño puede elegir una cuenta de Google con otro correo. El correo de TikiCapital sigue identificando los destinos de las transferencias. El piloto cubre la vinculación y el acceso a billeteras existentes. El alta con Google y la desvinculación quedan pendientes. [Interfaz](../frontend/src/GoogleSignIn.tsx) · [Migración](../backend/migrations/004_google_sign_in.sql)
+- FastAPI exige el origen configurado en las solicitudes de escritura. Emite un desafío de cinco minutos, ligado a una cookie `HttpOnly`, `SameSite=Strict` y `Secure` para HTTPS. SQLite guarda los digests y consume el desafío en una escritura atómica. En la vinculación también exige la misma sesión de contraseña que obtuvo el desafío. La biblioteca `google-auth` verifica la firma, el emisor, la audiencia y el vencimiento del ID token. El servidor comprueba el `nonce`, utiliza el `sub` y revalida la sesión, la contraseña vigente y el rol antes de escribir el vínculo. La consulta a Google ocurre fuera de las escrituras SQLite. [Backend](../backend/google_auth.py) · [Verificación del ID token](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token)
+- El acceso con Google emite el mismo tipo de sesión opaca y revocable del ADR-004. SQLite registra el método de acceso, con `PASSWORD` para sesiones anteriores a la migración. Un inicio con Google exige rol `USER`. Una sesión de Google ya emitida mantiene permisos `USER` si el operador promueve al usuario más adelante. Solo el `sub` se conserva como identificación externa. La disponibilidad de Google y el mantenimiento del cliente OAuth son costos de la opción adicional. La sesión de TikiCapital conserva el almacenamiento en el navegador descrito en el ADR-008. [Emisión y autorización](../backend/auth.py) · [Pruebas](../backend/tests/test_google_auth.py)
+
+| Endpoint | Resultado |
+| --- | --- |
+| `GET /api/auth/google/config` | ID público del cliente si Google está habilitado, o `null`. |
+| `POST /api/auth/google/challenge` | Devuelve el `nonce` y establece la cookie del navegador. Con un Bearer de contraseña genera el desafío de vinculación. Sin Bearer genera el de inicio de sesión. |
+| `GET /api/auth/google/link` | Consulta si el usuario autenticado tiene una identidad vinculada y si su sesión permite vincularla. |
+| `POST /api/auth/google/link` | Consume el `nonce` y vincula la identidad tras verificar el ID token, la sesión de contraseña y la contraseña actual. |
+| `POST /api/auth/google/login` | Consume el `nonce` y emite una sesión local para una identidad previamente vinculada. |
+
+#### Activación local
+
+1. En Google Cloud, crea un cliente OAuth de tipo **Aplicación web** y registra el origen de TikiCapital en **Orígenes de JavaScript autorizados**. Para la compilación servida por FastAPI en el puerto 3000, usa `http://localhost:3000`. Si el proyecto limita el acceso a usuarios de prueba, autoriza la cuenta que usarás. El flujo usa el ID público del cliente y un popup. [Configuración de Google](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid)
+2. Añade estas variables a `.env`, junto con tu `PASSWORD_PEPPER` actual. Para Vite, usa el origen con el puerto donde el navegador abre el frontend. Un origen de despliegue necesita HTTPS.
+
+   ```dotenv
+   GOOGLE_CLIENT_ID=tu-id-de-cliente-web.apps.googleusercontent.com
+   GOOGLE_LOGIN_ORIGIN=http://localhost:3000
+   ```
+
+3. Desde la raíz, instala la nueva dependencia y compila e inicia el servidor. Abre exactamente `http://localhost:3000` para que coincida con el origen autorizado.
+
+   ```powershell
+   .\.venv\Scripts\python.exe -m pip install -r backend/requirements.txt
+   npm --prefix frontend run build
+   .\.venv\Scripts\python.exe -m uvicorn backend.main:app --env-file .env --port 3000
+   ```
+
+4. Entra con tu contraseña, pulsa **Vincular Google** en la billetera, confirma tu contraseña y elige la cuenta de Google. Cierra sesión y usa **Continuar con Google** en el login. Deja `GOOGLE_CLIENT_ID` vacío para desactivar el acceso con Google.
 
 ## 7. Modelo de datos implementado
 
@@ -210,9 +244,11 @@ La semilla opera en una transacción de escritura y reutiliza el hash de credenc
 | `group_members` | Grupo, usuario y fecha de incorporación. Clave primaria compuesta `(group_id, user_id)`. |
 | `group_expenses` | ID, grupo, miembro pagador, descripción, total en centavos y fecha. |
 | `expense_splits` | Gasto, grupo, miembro y cuota en centavos. Clave primaria compuesta `(expense_id, user_id)`. |
-| `sessions` | Digest del token como clave primaria, usuario y vencimiento como segundos Unix. |
+| `sessions` | Digest del token como clave primaria, usuario, vencimiento como segundos Unix y método de autenticación. |
+| `google_identities` | `sub` verificado de Google y usuario local, ambos únicos. |
+| `google_login_challenges` | Digest del desafío, digest de la cookie del navegador, vencimiento y digest de la sesión para vincular. |
 
-[Esquema inicial](../backend/schema.sql) · [Migración de sesiones](../backend/migrations/002_sessions.sql) · [Migración de roles](../backend/migrations/003_admin.sql)
+[Esquema inicial](../backend/schema.sql) · [Migración de sesiones](../backend/migrations/002_sessions.sql) · [Migración de roles](../backend/migrations/003_admin.sql) · [Migración de Google](../backend/migrations/004_google_sign_in.sql)
 
 ## 8. Límites y cobertura de integridad
 

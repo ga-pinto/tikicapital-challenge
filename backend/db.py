@@ -7,7 +7,12 @@ from pathlib import Path
 
 MAX_CENTS = 9_000_000_000_000
 DEFAULT_DATABASE_PATH = "data/tikicapital.sqlite3"
-MIGRATIONS = ("schema.sql", "migrations/002_sessions.sql", "migrations/003_admin.sql")
+MIGRATIONS = (
+    "schema.sql",
+    "migrations/002_sessions.sql",
+    "migrations/003_admin.sql",
+    "migrations/004_google_sign_in.sql",
+)
 
 
 class Database:

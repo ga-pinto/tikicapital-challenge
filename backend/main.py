@@ -8,7 +8,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from backend import admin, auth, groups, wallet
+from backend import admin, auth, google_auth, groups, wallet
 from backend.db import DEFAULT_DATABASE_PATH, Database
 
 
@@ -21,6 +21,7 @@ def create_app(
         if not pepper or len(pepper.encode()) < 32:
             raise RuntimeError("Configura PASSWORD_PEPPER con al menos 32 bytes.")
         app.state.password_pepper = pepper
+        app.state.google_settings = google_auth.load_google_settings()
         path = database_path if database_path is not None else os.getenv(
             "DATABASE_PATH", DEFAULT_DATABASE_PATH
         )
@@ -50,6 +51,7 @@ def create_app(
         raise error
 
     app.include_router(auth.router, prefix="/api")
+    app.include_router(google_auth.router, prefix="/api")
     app.include_router(wallet.router, prefix="/api")
     app.include_router(groups.router, prefix="/api")
     app.include_router(admin.router, prefix="/api")

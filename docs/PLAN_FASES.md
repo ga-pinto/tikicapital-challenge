@@ -65,6 +65,9 @@
 - [x] **4.7 Adaptación del dashboard:** Billetera, navegación y tablas verificadas en Chromium a 1280 y 1366 px, al ancho efectivo de zoom 125% y a 320, 360 y 390 px.
 - [x] **4.8 Inicio de sesión compacto:** Ajustar el panel de presentación a la altura de la ventana, validar el formulario sin desplazamiento inicial y servir el favicon.
 - [x] **4.9 Historial de billetera:** Actualizar saldo y movimientos sin navegar y permitir consultar el historial completo en una ventana paginada.
+- [x] **4.10 Configuración de integración continua:** Preparar GitHub Actions para ejecutar pytest y compilar el frontend en pushes y pull requests a `main`.
+- [x] **4.11 Inicio opcional con Google:** Implementar vinculación con contraseña, acceso a la billetera existente y restricciones de sesión, con pruebas automatizadas.
+- [ ] **Validación con Google real:** Configurar un cliente web y completar el flujo con una cuenta real desde un origen autorizado y con acceso a Google.
 
 ---
 
@@ -84,6 +87,10 @@
 - Fase 4.8: login y registro ajustados al espacio disponible. Chromium confirmó que el formulario de login cabe al ancho efectivo de zoom 125% y en móvil desde 320 × 568 px. El favicon compilado responde HTTP 200. Pasaron las 43 pruebas y la compilación.
 
 - Fase 4.9: Chromium verificó recarga, envío y recepción entre dos cuentas sin cambiar de vista, actualización manual, descarte de una lectura atrasada y 37 movimientos paginados sin duplicados. La ventana se comprobó a 320 px. Pasaron las 43 pruebas y la compilación.
+
+- Fase 4.10: se validó el workflow con actionlint. En copias limpias pasaron las 43 pruebas sin variables secretas y la compilación con Node 22. El workflow publicado en `main` completó ambos trabajos en GitHub Actions.
+
+- Fase 4.11: pasaron 61 pruebas y compiló el frontend. Se verificaron la migración desde la versión 3, la protección contra desafíos repetidos o ajenos y los permisos tras promoción. El verificador real de Google se probó con tokens firmados por una clave de prueba. En Chromium a 1280 × 720 y 320 × 568 se probó el login compacto, la vinculación, el regreso a la misma billetera y la entrada con contraseña con el proveedor caído. Se simuló el proveedor porque la red de esta máquina bloquea su script y sus certificados públicos.
 
 ## Entrega externa según la convocatoria
 
